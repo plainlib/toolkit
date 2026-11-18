@@ -87,10 +87,18 @@ type
   TNetworkHTTP = class
   private
     FHTTP: THTTPSend;
+    function GetLastError: integer;
+    function GetLastErrorDesc: string;
+    function GetResultCode: integer;
+    function GetResultString: string;
   public
     constructor Create;
     destructor Destroy; override;
     procedure Abort;
+    property LastError: integer read GetLastError;
+    property LastErrorDesc: string read GetLastErrorDesc;
+    property ResultCode: integer read GetResultCode;
+    property ResultString: string read GetResultString;
   end;
 
   TNetwork = class sealed
@@ -142,6 +150,34 @@ begin
     FHTTP.Sock.StopFlag := True;
     FHTTP.Sock.AbortSocket;
   end;
+end;
+
+function TNetworkHTTP.GetLastError: integer;
+begin
+  Result := 0;
+  if Assigned(FHTTP) and Assigned(FHTTP.Sock) then
+    Result := FHTTP.Sock.LastError;
+end;
+
+function TNetworkHTTP.GetLastErrorDesc: string;
+begin
+  Result := '';
+  if Assigned(FHTTP) and Assigned(FHTTP.Sock) then
+    Result := FHTTP.Sock.LastErrorDesc;
+end;
+
+function TNetworkHTTP.GetResultCode: integer;
+begin
+  Result := 0;
+  if Assigned(FHTTP) then
+    Result := FHTTP.ResultCode;
+end;
+
+function TNetworkHTTP.GetResultString: string;
+begin
+  Result := '';
+  if Assigned(FHTTP) then
+    Result := FHTTP.ResultString;
 end;
 
 {%EndRegion}
