@@ -97,6 +97,10 @@ SOFTWARE.
         <Filename Value="src\winocrapi.pas"/>
         <UnitName Value="WinOCRApi"/>
       </Item>
+      <Item>
+        <Filename Value="src\network.pas"/>
+        <UnitName Value="Network"/>
+      </Item>
     </Files>
     <i18n>
       <EnableI18N Value="True"/>
@@ -104,6 +108,9 @@ SOFTWARE.
       <EnableI18NForLFM Value="True"/>
     </i18n>
     <RequiredPkgs>
+      <Item>
+        <PackageName Value="laz_synapse"/>
+      </Item>
       <Item>
         <PackageName Value="LCLBase"/>
       </Item>
