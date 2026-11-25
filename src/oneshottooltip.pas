@@ -3,6 +3,29 @@
 //  Licensed under the MIT License
 //  You may obtain a copy of the License at https://opensource.org/licenses/MIT
 //-----------------------------------------------------------------------------------
+//
+//  OneShotTooltip - non-visual component: borderless top-most resizable hint
+//  window with a read-only multi-line Memo.
+//
+//  QUICK START
+//    // Fire-and-forget, frees itself (Duration in ms, 0 = no auto-hide):
+//    TOneShotTooltip.Show('Text', 300, clInfoBk, 2000);
+//
+//    // Owned instance (you control hide and free):
+//    FHint := TOneShotTooltip.Create(Self);              // owns by form
+//    FHint.ShowHintText('Text', X, Y, W, H, Duration, clInfoBk, OwnerControl);
+//    FHint.Hide;                                         // close it
+//    FHint.Free; FHint := nil;                           // release manually
+//
+//    // Or let an owned instance free itself after hiding:
+//    FHint.AutoFree := True;
+//    FHint.Hide;                                         // freed after OnHide
+//
+//  Pass the caller control as OwnerControl so the hint is not auto-hidden
+//  while the mouse is over it (enables toggle/close-on-same-button).
+//  Hides automatically on app deactivate, Duration expiry, or focus loss.
+//
+//-----------------------------------------------------------------------------------
 
 unit OneShotTooltip;
 
@@ -309,8 +332,10 @@ begin
   FForm.FGrip.BringToFront;
 
   // Set popup parent so the hint stays above the calling form
-  // and is not covered by other forms of the application
-  if Screen.ActiveForm <> nil then
+  // and is not covered by other forms of the application.
+  // Skip when the active form is another hint: a popup is hidden together
+  // with its parent, so hiding the previous hint would hide this one too
+  if (Screen.ActiveForm <> nil) and not (Screen.ActiveForm is TfrmHint) then
   begin
     FForm.PopupMode := pmAuto;
     FForm.PopupParent := Screen.ActiveForm;
