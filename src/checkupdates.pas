@@ -164,7 +164,7 @@ end;
 function CheckGithubLatestVersion(out Version: string; const Repo: string; const AppName: string; const Silent: boolean = False): boolean;
 var
   JsonData: TJSONData;
-  LatestVersion, Msg: string;
+  AVersion, Msg: string;
   Url: string;
   CurrentVersion: string;
   ResponseContent: string;
@@ -406,7 +406,9 @@ begin
         else
         begin
           if not Silent then
-            ShowMessage(newversioncheckerror + ' ' + 'Please install OpenSSL, curl or wget library!');
+            ShowMessage(newversioncheckerror + ' ' + 'Please install OpenSSL, curl or wget library!')
+          else
+            Version := newversioncheckerror + ' ' + 'Please install OpenSSL, curl or wget library!';
           Exit;
         end;
       end;
@@ -427,23 +429,27 @@ begin
                 ShowMessage(newversioncheckerror + LineEnding + Url + LineEnding + 'GitHub API: ' + ErrorMsg)
               else
                 ShowMessage(newversioncheckerror + LineEnding + Url);
-            end;
+            end
+            else
+              Version := newversioncheckerror + LineEnding + Url + LineEnding + 'GitHub API: ' + ErrorMsg;
           except
             if not Silent then
-              ShowMessage(newversioncheckerror + LineEnding + Url);
+              ShowMessage(newversioncheckerror + LineEnding + Url)
+            else
+              Version := newversioncheckerror + LineEnding + Url;
           end;
           Exit;
         end;
 
-        LatestVersion := JsonData.GetPath('tag_name').AsString;
+        AVersion := JsonData.GetPath('tag_name').AsString;
 
-        if AnsiLowerCase(StringReplace(LatestVersion, 'v', '', [rfReplaceAll])) <> AnsiLowerCase(
+        if AnsiLowerCase(StringReplace(AVersion, 'v', '', [rfReplaceAll])) <> AnsiLowerCase(
           StringReplace(CurrentVersion, 'v', '', [rfReplaceAll])) then
         begin
-          Version := LatestVersion;
+          Version := AVersion;
           if not Silent then
           begin
-            Msg := Format(newversion, [LatestVersion]);
+            Msg := Format(newversion, [AVersion]);
             // Use the passed AppName instead of global rappname
             if MessageDlg(AppName, Msg, mtConfirmation, [mbYes, mbNo], 0) = mrYes then
               OpenURL(Format('https://github.com/%s/releases/latest', [Repo]));
@@ -469,7 +475,9 @@ begin
     begin
       Result := False;
       if not Silent then
-        ShowMessage(newversioncheckerror + LineEnding + Url + LineEnding + E.Message);
+        ShowMessage(newversioncheckerror + LineEnding + Url + LineEnding + E.Message)
+      else
+        Version := newversioncheckerror + LineEnding + Url + LineEnding + E.Message;
     end;
   end;
 end;
