@@ -109,15 +109,16 @@ type
     class procedure ApplyProxy(HTTP: THTTPSend; const P: TProxy);
     class function WebRequest(AMethod: TWebMethod; const AUrl: string; const APostData: string; AHeaders: TStrings;
       const AUserAgent, AContentType, AAccept: string; AllowProxy: boolean; AProxy: TProxy; ATimeout: TTimeout;
-      var ACookies: TStringList; out AResponseHeaders: TStringList; out AError: boolean): string;
+      var ACookies: TStringList; out AResponseHeaders: TStringList; out AError: boolean; AUseSSLRequestLock: boolean = False): string;
     // Overload – caller takes ownership of the HTTP wrapper
     class function WebRequest(AMethod: TWebMethod; const AUrl: string; const APostData: string; AHeaders: TStrings;
       const AUserAgent, AContentType, AAccept: string; AllowProxy: boolean; AProxy: TProxy; ATimeout: TTimeout;
-      var ACookies: TStringList; out AResponseHeaders: TStringList; out AError: boolean; var HTTP: TNetworkHTTP): string; overload;
+      var ACookies: TStringList; out AResponseHeaders: TStringList; out AError: boolean; var HTTP: TNetworkHTTP;
+      AUseSSLRequestLock: boolean = False): string; overload;
     // Streaming request for SSE; proxy is not supported in MVP
     class function WebStreamRequest(AMethod: TWebMethod; const AUrl, APostData: string; AHeaders: TStrings;
       const AUserAgent, AContentType, AAccept: string; ATimeout: TTimeout; AOnChunk: TStreamChunkEvent;
-      out AErrorMsg: string): boolean; static;
+      out AErrorMsg: string; AUseSSLRequestLock: boolean = False): boolean; static;
     { Gzip }
     class function IsGzip(Stream: TMemoryStream): boolean; static;
     class function DecompressGzipToStream(Compressed: TMemoryStream): TMemoryStream; static;
@@ -368,20 +369,22 @@ end;
 
 class function TNetwork.WebRequest(AMethod: TWebMethod; const AUrl: string; const APostData: string;
   AHeaders: TStrings; const AUserAgent, AContentType, AAccept: string; AllowProxy: boolean; AProxy: TProxy;
-  ATimeout: TTimeout; var ACookies: TStringList; out AResponseHeaders: TStringList; out AError: boolean): string;
+  ATimeout: TTimeout; var ACookies: TStringList; out AResponseHeaders: TStringList; out AError: boolean;
+  AUseSSLRequestLock: boolean): string;
 var
   HTTP: TNetworkHTTP;
 begin
   HTTP := nil;
   // Call overloaded version, then free the HTTP object
   Result := WebRequest(AMethod, AUrl, APostData, AHeaders, AUserAgent, AContentType, AAccept, AllowProxy,
-    AProxy, ATimeout, ACookies, AResponseHeaders, AError, HTTP);
+    AProxy, ATimeout, ACookies, AResponseHeaders, AError, HTTP, AUseSSLRequestLock);
   FreeAndNil(HTTP);
 end;
 
 class function TNetwork.WebRequest(AMethod: TWebMethod; const AUrl: string; const APostData: string;
   AHeaders: TStrings; const AUserAgent, AContentType, AAccept: string; AllowProxy: boolean; AProxy: TProxy;
-  ATimeout: TTimeout; var ACookies: TStringList; out AResponseHeaders: TStringList; out AError: boolean; var HTTP: TNetworkHTTP): string;
+  ATimeout: TTimeout; var ACookies: TStringList; out AResponseHeaders: TStringList; out AError: boolean;
+  var HTTP: TNetworkHTTP; AUseSSLRequestLock: boolean): string;
 var
   rawStream: TMemoryStream;
   decompressedStream: TMemoryStream;
@@ -390,16 +393,24 @@ var
   contentEncoding: string;
   SynapseHTTP: THTTPSend;
   i: integer;
+  LockAcquired: boolean;
 begin
   Result := string.Empty;
   AResponseHeaders := TStringList.Create;
   AError := False;
+  LockAcquired := False;
 
   if Trim(AUrl) = string.Empty then
     Exit;
 
-  EnsureSSLRequestLock;
-  EnterCriticalSection(SSLRequestLock);
+  LockAcquired := False;
+  if AUseSSLRequestLock then
+  begin
+    EnsureSSLRequestLock;
+    EnterCriticalSection(SSLRequestLock);
+    LockAcquired := True;
+  end;
+
   try
     if HTTP = nil then
       HTTP := TNetworkHTTP.Create;
@@ -550,7 +561,8 @@ begin
       FreeAndNil(rawStream);
     end;
   finally
-    LeaveCriticalSection(SSLRequestLock);
+    if LockAcquired then
+      LeaveCriticalSection(SSLRequestLock);
   end;
 end;
 
@@ -559,7 +571,8 @@ end;
 {%Region -fold Web Stream Request}
 
 class function TNetwork.WebStreamRequest(AMethod: TWebMethod; const AUrl, APostData: string; AHeaders: TStrings;
-  const AUserAgent, AContentType, AAccept: string; ATimeout: TTimeout; AOnChunk: TStreamChunkEvent; out AErrorMsg: string): boolean;
+  const AUserAgent, AContentType, AAccept: string; ATimeout: TTimeout; AOnChunk: TStreamChunkEvent;
+  out AErrorMsg: string; AUseSSLRequestLock: boolean): boolean;
 var
   Sock: TTCPBlockSocket;
   Url, Host, Path, PortStr, Scheme: string;
@@ -572,9 +585,12 @@ var
   IsChunked: boolean;
   Cancel: boolean;
   HeaderDone: boolean;
+  LockAcquired: boolean;
 begin
   Result := False;
   AErrorMsg := '';
+  LockAcquired := False;
+
   if Trim(AUrl) = '' then
   begin
     AErrorMsg := 'Empty URL';
@@ -586,11 +602,15 @@ begin
     Exit;
   end;
 
-  // Serialize streaming SSL with regular WebRequest, both share OpenSSL state
-  EnsureSSLRequestLock;
-  EnterCriticalSection(SSLRequestLock);
-  try
+  LockAcquired := False;
+  if AUseSSLRequestLock then
+  begin
+    EnsureSSLRequestLock;
+    EnterCriticalSection(SSLRequestLock);
+    LockAcquired := True;
+  end;
 
+  try
     // Parse scheme, host, port and path
     Url := AUrl;
     Scheme := LowerCase(Copy(Url, 1, 8));
@@ -895,7 +915,8 @@ begin
     end;
 
   finally
-    LeaveCriticalSection(SSLRequestLock);
+    if LockAcquired then
+      LeaveCriticalSection(SSLRequestLock);
   end;
 end;
 
