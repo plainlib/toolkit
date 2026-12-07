@@ -588,6 +588,29 @@ var
   LockAcquired: boolean;
   StreamComplete: boolean;
   StreamFailed: boolean;
+
+// Builds an error message that identifies the timeout responsible for the failure
+  function SocketErrorMessage(const AStage: string; ARequestTimeout: integer; AConnectionStage: boolean): string;
+  var
+    ErrorDesc, UpperDesc: string;
+  begin
+    ErrorDesc := Sock.LastErrorDesc;
+    UpperDesc := UpperCase(ErrorDesc);
+
+    if (Pos('TIMED OUT', UpperDesc) > 0) or (Pos('TIMEOUT', UpperDesc) > 0) then
+    begin
+      if AConnectionStage then
+        Result := Format('Connection timeout (%d ms)', [Sock.ConnectionTimeout])
+      else
+        Result := Format('Request timeout (%d ms)', [ARequestTimeout]);
+
+      if ErrorDesc <> string.Empty then
+        Result := Result + ': ' + ErrorDesc;
+    end
+    else
+      Result := AStage + ' error: ' + ErrorDesc;
+  end;
+
 begin
   Result := False;
   AErrorMsg := '';
@@ -699,7 +722,7 @@ begin
       Sock.Connect(Host, IntToStr(Port));
       if Sock.LastError <> 0 then
       begin
-        AErrorMsg := 'Connect error: ' + Sock.LastErrorDesc;
+        AErrorMsg := SocketErrorMessage('Connection', TimeoutVal, True);
         Exit;
       end;
 
@@ -708,7 +731,7 @@ begin
         Sock.SSLDoConnect;
         if Sock.LastError <> 0 then
         begin
-          AErrorMsg := 'SSL error: ' + Sock.LastErrorDesc;
+          AErrorMsg := SocketErrorMessage('SSL handshake', TimeoutVal, False);
           Exit;
         end;
       end;
@@ -716,7 +739,7 @@ begin
       Sock.SendString(Request);
       if Sock.LastError <> 0 then
       begin
-        AErrorMsg := 'Send error: ' + Sock.LastErrorDesc;
+        AErrorMsg := SocketErrorMessage('Request send', TimeoutVal, False);
         Exit;
       end;
 
@@ -724,7 +747,7 @@ begin
       StatusLine := Sock.RecvString(TimeoutVal);
       if Sock.LastError <> 0 then
       begin
-        AErrorMsg := 'Recv status error: ' + Sock.LastErrorDesc;
+        AErrorMsg := SocketErrorMessage('HTTP status read', TimeoutVal, False);
         Exit;
       end;
 
@@ -744,7 +767,7 @@ begin
         HeaderLine := Sock.RecvString(TimeoutVal);
         if Sock.LastError <> 0 then
         begin
-          AErrorMsg := 'Recv header error: ' + Sock.LastErrorDesc;
+          AErrorMsg := SocketErrorMessage('HTTP header read', TimeoutVal, False);
           Exit;
         end;
         if HeaderLine = '' then
@@ -871,7 +894,7 @@ begin
           HeaderLine := Sock.RecvString(TimeoutVal);
           if Sock.LastError <> 0 then
           begin
-            AErrorMsg := 'Chunk header read error: ' + Sock.LastErrorDesc;
+            AErrorMsg := SocketErrorMessage('Chunk header read', TimeoutVal, False);
             StreamFailed := True;
             Break;
           end;
@@ -892,7 +915,7 @@ begin
               HeaderLine := Sock.RecvString(TimeoutVal);
               if Sock.LastError <> 0 then
               begin
-                AErrorMsg := 'Chunk trailer read error: ' + Sock.LastErrorDesc;
+                AErrorMsg := SocketErrorMessage('Chunk trailer read', TimeoutVal, False);
                 StreamFailed := True;
                 Break;
               end;
@@ -906,7 +929,7 @@ begin
           BodyChunk := Sock.RecvBufferStr(ChunkSize, TimeoutVal);
           if Sock.LastError <> 0 then
           begin
-            AErrorMsg := 'Chunk data read error: ' + Sock.LastErrorDesc;
+            AErrorMsg := SocketErrorMessage('Chunk data read', TimeoutVal, False);
             StreamFailed := True;
             Break;
           end;
@@ -922,7 +945,7 @@ begin
           HeaderLine := Sock.RecvString(TimeoutVal);
           if Sock.LastError <> 0 then
           begin
-            AErrorMsg := 'Chunk delimiter read error: ' + Sock.LastErrorDesc;
+            AErrorMsg := SocketErrorMessage('Chunk delimiter read', TimeoutVal, False);
             StreamFailed := True;
             Break;
           end;
@@ -949,7 +972,7 @@ begin
           BodyChunk := Sock.RecvBufferStr(ChunkSize, TimeoutVal);
           if Sock.LastError <> 0 then
           begin
-            AErrorMsg := 'Response body read error: ' + Sock.LastErrorDesc;
+            AErrorMsg := SocketErrorMessage('Response body read', TimeoutVal, False);
             StreamFailed := True;
             Break;
           end;
@@ -976,7 +999,7 @@ begin
 
           if Sock.LastError <> 0 then
           begin
-            AErrorMsg := 'Response stream read error: ' + Sock.LastErrorDesc;
+            AErrorMsg := SocketErrorMessage('Response stream read', TimeoutVal, False);
             StreamFailed := True;
             Break;
           end;
