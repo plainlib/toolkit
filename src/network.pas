@@ -586,6 +586,8 @@ var
   Cancel: boolean;
   HeaderDone: boolean;
   LockAcquired: boolean;
+  StreamComplete: boolean;
+  StreamFailed: boolean;
 begin
   Result := False;
   AErrorMsg := '';
@@ -859,26 +861,80 @@ begin
 
       // Body
       Cancel := False;
+      StreamComplete := False;
+      StreamFailed := False;
+
       if IsChunked then
       begin
         while not Cancel do
         begin
           HeaderLine := Sock.RecvString(TimeoutVal);
           if Sock.LastError <> 0 then
-            Break;
-          ChunkSize := StrToIntDef('$' + Trim(HeaderLine), 0);
-          if ChunkSize = 0 then
           begin
-            Sock.RecvString(TimeoutVal);
+            AErrorMsg := 'Chunk header read error: ' + Sock.LastErrorDesc;
+            StreamFailed := True;
             Break;
           end;
+
+          Value := Trim(Copy(HeaderLine, 1, Pos(';', HeaderLine + ';') - 1));
+          ChunkSize := StrToIntDef('$' + Value, -1);
+          if ChunkSize < 0 then
+          begin
+            AErrorMsg := 'Invalid HTTP chunk size';
+            StreamFailed := True;
+            Break;
+          end;
+
+          if ChunkSize = 0 then
+          begin
+            // Consume optional trailer headers
+            repeat
+              HeaderLine := Sock.RecvString(TimeoutVal);
+              if Sock.LastError <> 0 then
+              begin
+                AErrorMsg := 'Chunk trailer read error: ' + Sock.LastErrorDesc;
+                StreamFailed := True;
+                Break;
+              end;
+            until HeaderLine = '';
+
+            if not StreamFailed then
+              StreamComplete := True;
+            Break;
+          end;
+
           BodyChunk := Sock.RecvBufferStr(ChunkSize, TimeoutVal);
           if Sock.LastError <> 0 then
+          begin
+            AErrorMsg := 'Chunk data read error: ' + Sock.LastErrorDesc;
+            StreamFailed := True;
             Break;
+          end;
+
+          if Length(BodyChunk) <> ChunkSize then
+          begin
+            AErrorMsg := 'Incomplete HTTP chunk';
+            StreamFailed := True;
+            Break;
+          end;
+
           // Consume trailing CRLF after chunk data
-          Sock.RecvString(TimeoutVal);
-          if BodyChunk <> '' then
-            AOnChunk(BodyChunk, Cancel);
+          HeaderLine := Sock.RecvString(TimeoutVal);
+          if Sock.LastError <> 0 then
+          begin
+            AErrorMsg := 'Chunk delimiter read error: ' + Sock.LastErrorDesc;
+            StreamFailed := True;
+            Break;
+          end;
+
+          if HeaderLine <> string.Empty then
+          begin
+            AErrorMsg := 'Invalid HTTP chunk delimiter';
+            StreamFailed := True;
+            Break;
+          end;
+
+          AOnChunk(BodyChunk, Cancel);
         end;
       end
       else if ContentLength >= 0 then
@@ -889,24 +945,63 @@ begin
             ChunkSize := 4096
           else
             ChunkSize := ContentLength;
+
           BodyChunk := Sock.RecvBufferStr(ChunkSize, TimeoutVal);
           if Sock.LastError <> 0 then
+          begin
+            AErrorMsg := 'Response body read error: ' + Sock.LastErrorDesc;
+            StreamFailed := True;
             Break;
-          if BodyChunk = '' then
+          end;
+
+          if Length(BodyChunk) <> ChunkSize then
+          begin
+            AErrorMsg := 'Incomplete HTTP response body';
+            StreamFailed := True;
             Break;
+          end;
+
           Dec(ContentLength, Length(BodyChunk));
           AOnChunk(BodyChunk, Cancel);
         end;
+
+        StreamComplete := ContentLength = 0;
       end
       else
       begin
+        // Without Content-Length, a clean connection close terminates the body
         while not Cancel do
         begin
           BodyChunk := Sock.RecvBufferStr(4096, TimeoutVal);
-          if BodyChunk = '' then
+
+          if Sock.LastError <> 0 then
+          begin
+            AErrorMsg := 'Response stream read error: ' + Sock.LastErrorDesc;
+            StreamFailed := True;
             Break;
+          end;
+
+          if BodyChunk = string.Empty then
+          begin
+            StreamComplete := True;
+            Break;
+          end;
+
           AOnChunk(BodyChunk, Cancel);
         end;
+      end;
+
+      // A callback may intentionally stop reading after receiving the final event
+      if Cancel then
+        StreamComplete := True;
+
+      if StreamFailed then
+        Exit;
+
+      if not StreamComplete then
+      begin
+        AErrorMsg := 'Incomplete HTTP response stream';
+        Exit;
       end;
 
       Result := True;
