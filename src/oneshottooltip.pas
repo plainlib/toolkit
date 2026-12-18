@@ -89,10 +89,10 @@ type
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
     procedure ShowHintText(const AText: string; X, Y: integer; AWidth: integer = 0; AHeight: integer = 0;
-      Duration: integer = 0; AColor: TColor = clInfoBk; AOwnerControl: TControl = nil);
+      Duration: integer = 0; AColor: TColor = clInfoBk; AOwnerControl: TControl = nil; AFont: TFont = nil);
     procedure Hide;
     class procedure Show(const AText: string; AWidth: integer = 0; AColor: TColor = clInfoBk; Duration: integer = 0;
-      X: integer = 0; Y: integer = 0; AHeight: integer = 0); static;
+      X: integer = 0; Y: integer = 0; AHeight: integer = 0; AFont: TFont = nil); static;
     property AutoFree: boolean read FAutoFree write FAutoFree;
     property OnHide: TNotifyEvent read FOnHide write FOnHide;
   end;
@@ -277,7 +277,7 @@ begin
 end;
 
 procedure TOneShotTooltip.ShowHintText(const AText: string; X, Y: integer; AWidth: integer; AHeight: integer;
-  Duration: integer; AColor: TColor; AOwnerControl: TControl);
+  Duration: integer; AColor: TColor; AOwnerControl: TControl; AFont: TFont);
 var
   HtRect: TRect;
   MaxW, W, H: integer;
@@ -325,6 +325,8 @@ begin
   else if Y + H > Screen.WorkAreaHeight then Y := Screen.WorkAreaHeight - H;
 
   FForm.SetBackColor(AColor);
+  if Assigned(AFont) then
+    FForm.HintMemo.Font.Assign(AFont);
   FForm.SetBounds(X, Y, W, H);
   FForm.HintMemo.Text := AText;
 
@@ -404,7 +406,7 @@ begin
 end;
 
 class procedure TOneShotTooltip.Show(const AText: string; AWidth: integer; AColor: TColor; Duration: integer;
-  X: integer; Y: integer; AHeight: integer);
+  X: integer; Y: integer; AHeight: integer; AFont: TFont);
 var
   Tooltip: TOneShotTooltip;
   MousePos: TPoint;
@@ -417,7 +419,7 @@ begin
   end;
   Tooltip := TOneShotTooltip.Create(Application);
   Tooltip.AutoFree := True;
-  Tooltip.ShowHintText(AText, X, Y, AWidth, AHeight, Duration, AColor);
+  Tooltip.ShowHintText(AText, X, Y, AWidth, AHeight, Duration, AColor, nil, AFont);
 end;
 
 end.
