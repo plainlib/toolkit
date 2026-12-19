@@ -306,6 +306,8 @@ begin
 
   HintHelper := THintWindow.Create(nil);
   try
+    if Assigned(AFont) then
+      HintHelper.Font.Assign(AFont);
     HtRect := HintHelper.CalcHintRect(MaxW, AText, nil);
   finally
     HintHelper.Free;
